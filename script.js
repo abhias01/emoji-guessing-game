@@ -170,6 +170,9 @@ let gameState = {
   currentDifficulty: null,
   hintUsed: false,
   gameActive: false,
+  guessTimer: null,
+  guessStartTime: null,
+  guessTimeLimit: 30, // 30 seconds per guess
 };
 
 // DOM Elements
@@ -270,6 +273,10 @@ function displayEmoji() {
   guessInput.value = "";
   gameState.hintUsed = false;
   hintButton.textContent = "💡 Hint";
+  
+  // Reset and start timer for this guess
+  clearGuessTimer();
+  startGuessTimer();
 
   updateDisplay();
 }
@@ -314,6 +321,7 @@ function checkGuess() {
     return;
   }
 
+  clearGuessTimer();
   const guess = guessInput.value.trim().toLowerCase();
   const currentEmoji = gameState.gameEmojis[gameState.currentEmojiIndex];
   const correctAnswer = currentEmoji.description.trim().toLowerCase();
@@ -372,6 +380,7 @@ function getHint() {
 }
 
 function skipEmoji() {
+  clearGuessTimer();
   resultMessage.textContent = "⏭️ Skipped!";
   resultMessage.className = "result-message";
   gameState.streak = 0;
@@ -382,17 +391,60 @@ function skipEmoji() {
   }, 1000);
 }
 
-function startTimer() {
-  setInterval(() => {
-    if (gameState.gameActive) {
-      const elapsed = Math.floor((Date.now() - gameState.startTime) / 1000);
-      timerElement.textContent = `${elapsed}s`;
+function startGuessTimer() {
+  if (!gameState.gameActive) return;
+
+  gameState.guessStartTime = Date.now();
+  gameState.guessTimer = setInterval(() => {
+    if (!gameState.gameActive) return;
+
+    const elapsed = Math.floor((Date.now() - gameState.guessStartTime) / 1000);
+    const remaining = gameState.guessTimeLimit - elapsed;
+
+    if (remaining <= 0) {
+      clearGuessTimer();
+      timerElement.textContent = "0s";
+      timerElement.classList.add("timer-expired");
+      autoSkipEmoji();
+      return;
     }
-  }, 1000);
+
+    timerElement.textContent = `${remaining}s`;
+    timerElement.classList.remove("timer-expired");
+    
+    // Add warning color when time is running out (10 seconds or less)
+    if (remaining <= 10) {
+      timerElement.classList.add("timer-warning");
+    } else {
+      timerElement.classList.remove("timer-warning");
+    }
+  }, 100);
+}
+
+function clearGuessTimer() {
+  if (gameState.guessTimer) {
+    clearInterval(gameState.guessTimer);
+    gameState.guessTimer = null;
+  }
+  gameState.guessStartTime = null;
+}
+
+function autoSkipEmoji() {
+  if (!gameState.gameActive) return;
+  
+  resultMessage.textContent = "⏱️ Time's up! Skipped!";
+  resultMessage.className = "result-message warning";
+  gameState.streak = 0;
+
+  setTimeout(() => {
+    gameState.currentEmojiIndex++;
+    displayEmoji();
+  }, 1200);
 }
 
 function endGame() {
   gameState.gameActive = false;
+  clearGuessTimer();
   gameScreen.classList.remove("active");
   gameOverScreen.classList.add("active");
 
@@ -447,6 +499,7 @@ hintButton.addEventListener("click", getHint);
 skipButton.addEventListener("click", skipEmoji);
 
 restartButton.addEventListener("click", () => {
+  clearGuessTimer();
   gameOverScreen.classList.remove("active");
   gameScreen.classList.remove("active");
   setupScreen.classList.add("active");
@@ -454,6 +507,7 @@ restartButton.addEventListener("click", () => {
 });
 
 playAgainButton.addEventListener("click", () => {
+  clearGuessTimer();
   gameOverScreen.classList.remove("active");
   setupScreen.classList.add("active");
   guessInput.value = "";
